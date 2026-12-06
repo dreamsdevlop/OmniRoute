@@ -1,13 +1,14 @@
 # ──────────────────────────────────────────────────────────────────────
 #  OmniRoute — Self-Host Compose (零月费自托管 / zero-fee self-host)
 # ──────────────────────────────────────────────────────────────────────
-#  KISS: ONE command brings up the whole thing on loopback.
+#  KISS: ONE command brings up the app on loopback without requiring Redis.
+#  Optional Redis: set REDIS_URL=redis://redis:6379 and pass --profile redis.
 #
 #    cp .env.selfhost.example .env   # edit the 2 secrets you want
 #    docker compose -f docker-compose.selfhost.yml up -d
 #    open http://127.0.0.1:20128
 #
-#  No profiles, no build step, no multi-tenant anything.
+#  No build step, no multi-tenant anything. Redis is opt-in.
 #  Pulls the published image `cheaperinference/omniroute:latest`.
 #
 #  All app ports bind to 127.0.0.1 ONLY by default (REQUIRE_API_KEY ships
@@ -33,6 +34,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+    profiles:
+      - redis
 
   omniroute:
     image: cheaperinference/omniroute:latest
@@ -42,7 +45,7 @@ services:
     env_file: .env
     environment:
       - DATA_DIR=/app/data
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=${REDIS_URL:-}
     ports:
       # Loopback-only by default. Override APP_BIND_HOST in .env to expose.
       - "${APP_BIND_HOST:-127.0.0.1}:${DASHBOARD_PORT:-20128}:${DASHBOARD_PORT:-20128}"
@@ -63,9 +66,6 @@ services:
       # backup scripts — see docs/getting-started/SELF_HOST_GUIDE.md
       # ("Common issues") before switching an existing install.
       # - omniroute-data:/app/data
-    depends_on:
-      redis:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "healthcheck.mjs"]
       interval: 30s

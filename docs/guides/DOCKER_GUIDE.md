@@ -1,7 +1,7 @@
 ---
 title: "🐳 Docker Guide — OmniRoute"
-version: 3.8.51
-lastUpdated: 2026-10-16
+version: 3.8.56
+lastUpdated: 2026-12-06
 ---
 
 # 🐳 Docker Guide — OmniRoute
@@ -34,9 +34,9 @@ lastUpdated: 2026-10-16
 
 > **Self-host in one command?** See the
 > [Self-Host Guide](../getting-started/SELF_HOST_GUIDE.md) —
-> `docker compose -f docker-compose.selfhost.yml up -d` (published image +
-> Redis, loopback-only, no profile choice). The Quick Run below is the
-> single-container path for users who already run Redis elsewhere.
+> `docker compose -f docker-compose.selfhost.yml up -d` (published image,
+> Redis-free by default, loopback-only). Redis is optional and can be enabled
+> with the `redis` profile. The Quick Run below is the single-container path.
 
 ```bash
 docker run -d \
@@ -87,13 +87,14 @@ docker compose --profile cli --profile cliproxyapi up -d
 
 OmniRoute ships Compose profiles for the main deployment shapes. Pick the one that matches your environment.
 
-| Profile          | Service          | When to use                                                                                                                        | Command                                      |
-| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `base` (default) | `omniroute-base` | Headless server / minimal runtime, no provider CLIs bundled                                                                        | `docker compose --profile base up -d`        |
-| `cli`            | `omniroute-cli`  | Agentic workflows that call `omniroute providers/setup/doctor` and bundled CLIs (Codex, Claude Code, Droid, OpenClaw)              | `docker compose --profile cli up -d`         |
-| `host`           | `omniroute-host` | Linux hosts that want `network_mode`-like access to host CLIs by mounting `~/.local/bin`, `~/.codex`, `~/.claude`, etc. read-only  | `docker compose --profile host up -d`        |
-| `cliproxyapi`    | `cliproxyapi`    | Run the [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) sidecar on port `8317` for upstream CLI proxying               | `docker compose --profile cliproxyapi up -d` |
-| `web`            | `omniroute-web`  | Web-session providers that need a browser: `gemini-web`, `claude-web`, `claude-turnstile` (builds `runner-web`, Chromium included) | `docker compose --profile web up -d`         |
+| Profile          | Service          | When to use                                                                                                                        | Command                                               |
+| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `base` (default) | `omniroute-base` | Headless server / minimal runtime, no provider CLIs bundled                                                                        | `docker compose --profile base up -d`                 |
+| `cli`            | `omniroute-cli`  | Agentic workflows that call `omniroute providers/setup/doctor` and bundled CLIs (Codex, Claude Code, Droid, OpenClaw)              | `docker compose --profile cli up -d`                  |
+| `host`           | `omniroute-host` | Linux hosts that want `network_mode`-like access to host CLIs by mounting `~/.local/bin`, `~/.codex`, `~/.claude`, etc. read-only  | `docker compose --profile host up -d`                 |
+| `cliproxyapi`    | `cliproxyapi`    | Run the [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) sidecar on port `8317` for upstream CLI proxying               | `docker compose --profile cliproxyapi up -d`          |
+| `web`            | `omniroute-web`  | Web-session providers that need a browser: `gemini-web`, `claude-web`, `claude-turnstile` (builds `runner-web`, Chromium included) | `docker compose --profile web up -d`                  |
+| `redis`          | `redis`          | Optional shared rate-limit/cache backend; off by default and not the primary database                                              | `docker compose --profile base --profile redis up -d` |
 
 > Multiple profiles can be combined: `docker compose --profile cli --profile cliproxyapi up -d`.
 
@@ -207,9 +208,8 @@ with a warning that it will not survive the container.
 >    see a project, run it locally with the CLI binary — do not mount it
 >    into the `cli` container.
 >
-> If you do not need in-container auto-update, leave the `cli` profile off
-> (`COMPOSE_PROFILES=core,redis` or shorter). The other profiles do not
-> mount the Docker socket.
+> If you do not need in-container auto-update, leave the `cli` profile off.
+> The `cli` profile mounts the Docker socket; the other app profiles do not.
 >
 > See `docs/security/MITM-TPROXY-DECRYPT.md` (git; not compiled into `/docs`) for the related threat model
 > around MITM, and `docs/security/SUPPLY_CHAIN.md` for the
@@ -217,11 +217,11 @@ with a warning that it will not survive the container.
 
 ## Redis Sidecar
 
-OmniRoute relies on Redis to back the distributed rate limiter and shared cache. The `redis` service is **always defined** in `docker-compose.yml` (it has no profile gate) and starts alongside any other profile.
+Redis is **optional**. The `redis` service is profile-gated and is not started by default. Without Redis, rate limits and selected caches use process-local or SQLite fallbacks; those process-local limits are not shared across multiple app instances. Redis is not the primary application database.
 
 | Detail               | Value                                       |
 | -------------------- | ------------------------------------------- |
-| Image                | `redis:7-alpine`                            |
+| Image                | `redis:8.6.5-alpine`                        |
 | Container name       | `omniroute-redis`                           |
 | Internal port        | `6379`                                      |
 | Host port (override) | `REDIS_PORT` (defaults to `6379`)           |
@@ -231,7 +231,7 @@ OmniRoute relies on Redis to back the distributed rate limiter and shared cache.
 
 Related environment variables:
 
-- `REDIS_URL` — connection string injected into the app (`redis://redis:6379` by default).
+- `REDIS_URL` — set to `redis://redis:6379` only when enabling the Redis profile; it is empty by default.
 - `REDIS_PORT` — host-side port mapping for the Redis container.
 - `REDIS_BIND_HOST` — host interface the port is published on. Defaults to `127.0.0.1`.
 
@@ -241,31 +241,36 @@ Related environment variables:
 > `0.0.0.0` would expose an unauthenticated Redis to every host on your LAN. If you set
 > `REDIS_BIND_HOST=0.0.0.0`, add `--requirepass` to the service `command:` as well.
 
-**Disabling Redis** is not recommended (rate limiter will degrade to in-memory fallback). If you must, either remove/comment the `redis:` service block in `docker-compose.yml` or scale it to zero:
+To enable Redis for a selected app profile, set `REDIS_URL=redis://redis:6379` in `.env` and start both profiles:
 
 ```bash
-docker compose up -d --scale redis=0
+docker compose --profile cli --profile redis up -d --build
 ```
+
+Replace `cli` with the one app profile you selected (`base`, `web`, or `host`). Leave `redis` out to run Redis-free.
 
 ## Production Compose
 
 For an isolated production snapshot running alongside dev, use `docker-compose.prod.yml`.
 
-| Detail                 | Value                                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| File                   | `docker-compose.prod.yml`                                                          |
-| Default dashboard port | `PROD_DASHBOARD_PORT=20130` (mapped to internal `${DASHBOARD_PORT:-20128}`)        |
-| Default API port       | `PROD_API_PORT=20131`                                                              |
-| Image                  | `omniroute:prod` (built from `runner-cli` target)                                  |
-| Redis container        | `omniroute-redis-prod` (`redis:8.6.2`, dedicated `redis-prod-data` volume)         |
-| Data volume            | `omniroute-prod-data` (named, persisted across rebuilds)                           |
-| Healthchecks           | `node healthcheck.mjs` + `redis-cli ping`, with `depends_on` gated on Redis health |
+| Detail                 | Value                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| File                   | `docker-compose.prod.yml`                                                               |
+| Default dashboard port | `PROD_DASHBOARD_PORT=20130` (mapped to internal `${DASHBOARD_PORT:-20128}`)             |
+| Default API port       | `PROD_API_PORT=20131`                                                                   |
+| Image                  | `omniroute:prod` (built from `runner-cli` target)                                       |
+| Redis container        | Optional `redis` profile (`redis:8.6.5-alpine`, dedicated `redis-prod-data` volume)     |
+| Data volume            | `omniroute-prod-data` (named, persisted across rebuilds)                                |
+| Healthchecks           | App `node healthcheck.mjs`; Redis healthcheck only when the optional profile is enabled |
 
 How to use:
 
 ```bash
-# Build & start the production stack
+# Build & start the production app without Redis
 docker compose -f docker-compose.prod.yml up -d --build
+
+# Optional Redis: set REDIS_URL=redis://redis:6379 in .env first, then:
+docker compose -f docker-compose.prod.yml --profile redis up -d
 
 # Stream logs
 docker compose -f docker-compose.prod.yml logs -f

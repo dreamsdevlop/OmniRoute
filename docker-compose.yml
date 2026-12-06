@@ -5,8 +5,9 @@
 #  Profiles:
 #    base  → minimal image, no CLI tools
 #    web   → runner-web (+Chromium/Playwright) for web-cookie providers
-#    cli   → bundled CLIs installed inside the container (portable)
+#    cli   → bundled CLIs installed inside container (portable)
 #    host  → runner-base + host-mounted CLI binaries (Linux-first; Linux only)
+#    redis → optional shared rate-limit/cache backend (off by default)
 #    cliproxyapi → CLIProxyAPI sidecar on port 8317
 #    memory  → Qdrant sidecar on port 6333 (semantic memory offload)
 #    bifrost → Bifrost Go sidecar on port 8080 (Tier-1 LLM router)
@@ -22,6 +23,7 @@
 #    docker compose --profile cli --profile cliproxyapi up -d
 #    docker compose --profile base --profile memory up -d   # adds Qdrant sidecar
 #    docker compose --profile base --profile bifrost up -d  # adds Bifrost sidecar
+#    docker compose --profile cli --profile redis up -d     # opt in to Redis
 #
 #  Docker Compose uses `--profile <name> <command>`; `load profile` is not a
 #  valid command. The `base` profile has no CLI tools, and `host` is Linux-only.
@@ -30,6 +32,8 @@
 #  See docs/architecture/cluster-decisions.md for the per-component rationale
 #  (Qdrant=opt-in, Bifrost=opt-in, Caddy=upstream LB, no Dragonfly/NATS/PG/Neo4j/MinIO).
 #
+#  Redis is optional and disabled by default. Set REDIS_URL=redis://redis:6379
+#  and add --profile redis only when shared Redis coordination is required.
 #  Before first run, copy .env.example → .env and edit your secrets.
 # ──────────────────────────────────────────────────────────────────────
 
@@ -53,7 +57,7 @@ x-common: &common
     - LIVE_WS_PORT=${LIVE_WS_PORT:-20132}
     - LIVE_WS_HOST=${LIVE_WS_HOST:-127.0.0.1}
     - LIVE_WS_ALLOWED_ORIGINS=${LIVE_WS_ALLOWED_ORIGINS:-http://localhost:20128,http://127.0.0.1:20128}
-    - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+    - REDIS_URL=${REDIS_URL:-}
     - NODE_OPTIONS=--max-old-space-size=2048
     # Codex App-Server transport (provider: codex-app-server). Inert unless the
     # `codex-app-server` compose profile is up (the sidecar below). Points the app
@@ -99,6 +103,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+    profiles:
+      - redis
 
   # ── Profile: base (minimal, no CLI tools) ──────────────────────────
   omniroute-base:
@@ -147,7 +153,7 @@ services:
       - LIVE_WS_PORT=${LIVE_WS_PORT:-20132}
       - LIVE_WS_HOST=${LIVE_WS_HOST:-127.0.0.1}
       - LIVE_WS_ALLOWED_ORIGINS=${LIVE_WS_ALLOWED_ORIGINS:-http://localhost:20128,http://127.0.0.1:20128}
-      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - REDIS_URL=${REDIS_URL:-}
       - OMNIROUTE_BASE_PATH=${OMNIROUTE_BASE_PATH:-}
       - CHATGPT_WEB_CODEX_CDP_URL=http://chatgpt-web-codex-browser:9223
       - CDP_PROXY_TOKEN=${CDP_PROXY_TOKEN:-}

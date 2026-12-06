@@ -41,6 +41,40 @@ test("no compose file publishes a port on 0.0.0.0 implicitly for Redis", () => {
   }
 });
 
+test("Redis is an opt-in profile and all shipped app Compose files default to no Redis URL", () => {
+  for (const file of [
+    "docker-compose.yml",
+    "docker-compose.prod.yml",
+    "docker-compose.selfhost.yml",
+  ]) {
+    const compose = readCompose(file);
+    const redisStart = compose.indexOf("\n  redis:\n");
+    assert.notEqual(redisStart, -1, `${file} must define the optional Redis service`);
+    const afterRedisHeader = redisStart + "\n  redis:".length;
+    const followingServices = [...compose.slice(afterRedisHeader).matchAll(/^  [A-Za-z0-9_-]+:/gm)];
+    const nextService =
+      followingServices.length > 0 ? afterRedisHeader + followingServices[0].index! : -1;
+    const redisBlock = compose.slice(redisStart, nextService === -1 ? undefined : nextService);
+    assert.match(
+      redisBlock,
+      /^\s{4}profiles:\n\s{6}- redis$/m,
+      `${file} Redis service must require the redis profile`
+    );
+    assert.match(
+      compose,
+      /REDIS_URL=\$\{REDIS_URL:-\}/,
+      `${file} must leave Redis unconfigured by default`
+    );
+  }
+
+  const production = readCompose("docker-compose.prod.yml");
+  assert.doesNotMatch(
+    production,
+    /depends_on:\n\s+redis:/,
+    "production app must not require Redis to start"
+  );
+});
+
 test(".env.example documents REDIS_BIND_HOST and its default", () => {
   const env = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
   assert.match(env, /# REDIS_BIND_HOST=127\.0\.0\.1/);

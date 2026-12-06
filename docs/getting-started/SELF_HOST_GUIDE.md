@@ -1,7 +1,7 @@
 ---
 title: "🚀 Self-Host Guide — OmniRoute (零月费自托管 / zero-fee self-host)"
-version: 3.8.52
-lastUpdated: 2026-11-24
+version: 3.8.56
+lastUpdated: 2026-12-06
 ---
 
 # 🚀 Self-Host Guide — OmniRoute
@@ -35,14 +35,18 @@ form: a packaged container/binary you run on your own machine in 5 minutes.
 
 OmniRoute ships a sophisticated `docker-compose.yml` with profiles
 (`base`, `web`, `cli`, `host`, `cliproxyapi`, `memory`, `bifrost`). Each app
-service is profile-gated, so a bare `docker compose up -d` only starts Redis.
+service is profile-gated, so a bare `docker compose up -d` starts no app service.
 That is correct for power users who pick a profile — but it is _not_ a
 5-minute self-host story.
 
 `docker-compose.selfhost.yml` is the KISS overlay: **one command, published
-image, loopback-only, Redis included, no profile choice, no build step.**
+image, loopback-only, Redis-free by default, no app profile choice, no build step.**
 When you outgrow it, graduate to the full
 [DOCKER_GUIDE](../guides/DOCKER_GUIDE.md) profiles.
+
+Redis is an optional coordination/cache service, not the primary app database.
+To use Redis-backed shared rate limits, set `REDIS_URL=redis://redis:6379` in
+`.env` and start with `docker compose -f docker-compose.selfhost.yml --profile redis up -d`.
 
 | Audience                                                | Start here | Graduate to                   |
 | ------------------------------------------------------- | ---------- | ----------------------------- |
@@ -285,7 +289,7 @@ That file is read by the npm CLI install only. The Docker flow reads the
 </details>
 
 <details>
-<summary><code>docker compose up</code> only starts Redis</summary>
+<summary><code>docker compose up</code> starts no app service</summary>
 
 You are running the **full** `docker-compose.yml`, whose app services are
 profile-gated. For the one-command path use the self-host file:
@@ -301,7 +305,7 @@ Or, with the full compose, pick a profile:
 <details>
 <summary>Healthcheck stays <code>starting</code> / <code>unhealthy</code></summary>
 
-- Check Redis is up: `docker inspect --format '{{.State.Health.Status}}' omniroute-redis`
+- If you enabled Redis, check it with `docker inspect --format '{{.State.Health.Status}}' omniroute-redis`.
 - Check app logs: `docker logs omniroute`
 - The healthcheck probes `/healthz` and allows a 20 s start period. A slow
   first boot (cold migrations) can take longer — bump `start_period` in the
@@ -394,7 +398,7 @@ Before you expose beyond loopback:
 - [ ] Dashboard login password set in the onboarding wizard to a strong, unique value
 - [ ] `APP_BIND_HOST` left at `127.0.0.1` _unless_ behind an auth-enforcing proxy
 - [ ] TLS terminated by Caddy/Traefik/Cloudflare in front (never plain HTTP on WAN)
-- [ ] Redis not published to the host (the self-host compose already enforces this)
+- [ ] If Redis is enabled, it is not published to the host (the self-host compose enforces this)
 - [ ] `./data` volume backed up regularly (`bin/snapshot-data.sh`)
 - [ ] Provider keys rotated per the provider's own policy
 

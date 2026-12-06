@@ -8,6 +8,8 @@ lastUpdated: 2026-12-06
 
 This repository has a Vercel Services configuration for the root OmniRoute Next.js app. It is a deployment adaptation, not a Vercel version of the full Docker Compose stack. The current configuration defines one service and routes all public requests to it.
 
+**For the full existing OmniRoute feature set, use a persistent host with Docker Compose.** The [persistent-host deployment guide](./PERSISTENT_HOST_DEPLOYMENT_GUIDE.md) covers durable SQLite, long-running runtime services, optional sidecars, and Redis-free defaults. Vercel is an optional limited dashboard/HTTP deployment, not the production-equivalent full-stack target for this repository today.
+
 ## Vercel project configuration
 
 Import the repository into Vercel with the repository root (`.`) as the project root and Next.js as the framework. [`vercel.json`](../../vercel.json) declares service `omniroute`, installs with `npm ci`, builds with `npm run build`, and sets `npm run dev` as the development command. Its catch-all rewrite sends `/(.*)` to `omniroute`.
