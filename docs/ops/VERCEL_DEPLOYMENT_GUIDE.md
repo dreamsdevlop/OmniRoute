@@ -12,7 +12,7 @@ This repository has a Vercel Services configuration for the root OmniRoute Next.
 
 ## Vercel project configuration
 
-Import the repository into Vercel with the repository root (`.`) as the project root and Next.js as the framework. [`vercel.json`](../../vercel.json) declares service `omniroute`, installs with `npm ci`, builds with `npm run build`, and sets `npm run dev` as the development command. Its catch-all rewrite sends `/(.*)` to `omniroute`.
+Import the repository into Vercel with the repository root (`.`) as the project root and Next.js as the framework. [`vercel.json`](../../vercel.json) declares service `omniroute`, installs with `npm ci`, builds with `NEXT_DIST_DIR=.next npm run build` so Vercel finds the Next.js output directory, and sets `npm run dev` as the development command. Its catch-all rewrite sends `/(.*)` to `omniroute`.
 
 The dashboard, Next.js API routes such as `/api/*`, and the OpenAI-compatible API under `/v1/*` therefore reach the same service. The rewrite does not create separate API or WebSocket services, expose the Compose ports independently, or guarantee support for long-lived streams or WebSocket upgrades. Vercel runtime and duration limits still apply; verify the exact workload against current [Vercel runtime limits](https://vercel.com/docs/functions/limitations) and [WebSocket guidance](https://vercel.com/docs/functions/websockets).
 
